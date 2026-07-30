@@ -33,8 +33,8 @@ func TestCreateWorkout(t *testing.T) {
 	db := setupTestDB(t)
 	defer db.Close()
 
-	store := NewPostgresWorkoutStore(db)
-	userStore := NewPostgresUserStore(db)
+	store := &PostgresWorkoutStore{DB: db}
+	userStore := &PostgresUserStore{DB: db}
 
 	testUser := &User{
 		Username: "melkey",

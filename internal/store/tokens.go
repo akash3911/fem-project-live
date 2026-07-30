@@ -8,19 +8,7 @@ import (
 )
 
 type PostgresTokenStore struct {
-	db *sql.DB
-}
-
-func NewPostgresTokenStore(db *sql.DB) *PostgresTokenStore {
-	return &PostgresTokenStore{
-		db: db,
-	}
-}
-
-type TokenStore interface {
-	Insert(token *tokens.Token) error
-	CreateNewToken(userID int, ttl time.Duration, scope string) (*tokens.Token, error)
-	DeleteAllTokensForUser(userID int, scope string) error
+	DB *sql.DB
 }
 
 func (t *PostgresTokenStore) CreateNewToken(userID int, ttl time.Duration, scope string) (*tokens.Token, error) {
@@ -39,7 +27,7 @@ func (t *PostgresTokenStore) Insert(token *tokens.Token) error {
   VALUES ($1, $2, $3, $4)
   `
 
-	_, err := t.db.Exec(query, token.Hash, token.UserID, token.Expiry, token.Scope)
+	_, err := t.DB.Exec(query, token.Hash, token.UserID, token.Expiry, token.Scope)
 	return err
 }
 
@@ -49,6 +37,6 @@ func (t *PostgresTokenStore) DeleteAllTokensForUser(userID int, scope string) er
   WHERE scope = $1 AND user_id = $2
   `
 
-	_, err := t.db.Exec(query, scope, userID)
+	_, err := t.DB.Exec(query, scope, userID)
 	return err
 }

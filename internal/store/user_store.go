@@ -4,8 +4,12 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
+	"io/fs"
 	"time"
 
+	_ "github.com/jackc/pgx/v4/stdlib"
+	"github.com/pressly/goose/v3"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -56,20 +60,7 @@ func (u *User) IsAnonymous() bool {
 }
 
 type PostgresUserStore struct {
-	db *sql.DB
-}
-
-func NewPostgresUserStore(db *sql.DB) *PostgresUserStore {
-	return &PostgresUserStore{
-		db: db,
-	}
-}
-
-type UserStore interface {
-	CreateUser(*User) error
-	GetUserByUsername(username string) (*User, error)
-	UpdateUser(*User) error
-	GetUserToken(scope, tokenPlainText string) (*User, error)
+	DB *sql.DB
 }
 
 func (s *PostgresUserStore) CreateUser(user *User) error {
@@ -79,7 +70,7 @@ func (s *PostgresUserStore) CreateUser(user *User) error {
   RETURNING id, created_at, updated_at
   `
 
-	err := s.db.QueryRow(query, user.Username, user.Email, user.PasswordHash.hash, user.Bio).Scan(&user.ID, &user.CreatedAt, &user.UpdatedAt)
+	err := s.DB.QueryRow(query, user.Username, user.Email, user.PasswordHash.hash, user.Bio).Scan(&user.ID, &user.CreatedAt, &user.UpdatedAt)
 	if err != nil {
 		return err
 	}
@@ -98,7 +89,7 @@ func (s *PostgresUserStore) GetUserByUsername(username string) (*User, error) {
   WHERE username = $1
   `
 
-	err := s.db.QueryRow(query, username).Scan(
+	err := s.DB.QueryRow(query, username).Scan(
 		&user.ID,
 		&user.Username,
 		&user.Email,
@@ -127,7 +118,7 @@ func (s *PostgresUserStore) UpdateUser(user *User) error {
   RETURNING updated_at
   `
 
-	result, err := s.db.Exec(query, user.Username, user.Email, user.Bio, user.ID)
+	result, err := s.DB.Exec(query, user.Username, user.Email, user.Bio, user.ID)
 	if err != nil {
 		return err
 	}
@@ -158,7 +149,7 @@ func (s *PostgresUserStore) GetUserToken(scope, plaintextPassword string) (*User
 		PasswordHash: password{},
 	}
 
-	err := s.db.QueryRow(query, tokenHash[:], scope, time.Now()).Scan(
+	err := s.DB.QueryRow(query, tokenHash[:], scope, time.Now()).Scan(
 		&user.ID,
 		&user.Username,
 		&user.Email,
@@ -177,4 +168,35 @@ func (s *PostgresUserStore) GetUserToken(scope, plaintextPassword string) (*User
 	}
 
 	return user, nil
+}
+
+func Open() (*sql.DB, error) {
+	db, err := sql.Open("pgx", "host=localhost user=postgres password=postgres dbname=postgres port=5432 sslmode=disable")
+	if err != nil {
+		return nil, fmt.Errorf("db: open %w", err)
+	}
+
+	if err := db.Ping(); err != nil {
+		return nil, fmt.Errorf("db: open %w", err)
+	}
+
+	return db, nil
+}
+
+func MigrateFS(db *sql.DB, migrationsFS fs.FS, dir string) error {
+	goose.SetBaseFS(migrationsFS)
+	defer goose.SetBaseFS(nil)
+	return Migrate(db, dir)
+}
+
+func Migrate(db *sql.DB, dir string) error {
+	if err := goose.SetDialect("postgres"); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+
+	if err := goose.Up(db, dir); err != nil {
+		return fmt.Errorf("goose up: %w", err)
+	}
+
+	return nil
 }

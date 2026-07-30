@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
-	"github.com/melkeydev/femProject/internal/app"
-	"github.com/melkeydev/femProject/internal/routes"
 	"net/http"
+	"os"
 	"time"
+
+	"github.com/melkeydev/femProject/internal/httpapi"
 )
 
 func main() {
@@ -14,25 +16,25 @@ func main() {
 	flag.IntVar(&port, "port", 8080, "go backend server port")
 	flag.Parse()
 
-	app, err := app.NewApplication()
+	server, err := httpapi.New()
 	if err != nil {
 		panic(err)
 	}
-	defer app.DB.Close()
+	defer server.Close()
 
-	r := routes.SetupRoutes(app)
-	server := &http.Server{
+	handler := server.Router()
+	httpServer := &http.Server{
 		Addr:         fmt.Sprintf(":%d", port),
-		Handler:      r,
+		Handler:      handler,
 		IdleTimeout:  time.Minute,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}
 
-	app.Logger.Printf("we are running on port %d\n", port)
+	_, _ = os.Stdout.WriteString(fmt.Sprintf("server starting on port %d\n", port))
 
-	err = server.ListenAndServe()
-	if err != nil {
-		app.Logger.Fatal(err)
+	if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		_, _ = os.Stderr.WriteString(err.Error() + "\n")
+		os.Exit(1)
 	}
 }

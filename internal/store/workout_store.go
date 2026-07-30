@@ -24,23 +24,11 @@ type WorkoutEntry struct {
 }
 
 type PostgresWorkoutStore struct {
-	db *sql.DB
-}
-
-func NewPostgresWorkoutStore(db *sql.DB) *PostgresWorkoutStore {
-	return &PostgresWorkoutStore{db: db}
-}
-
-type WorkoutStore interface {
-	CreateWorkout(*Workout) (*Workout, error)
-	GetWorkoutByID(id int64) (*Workout, error)
-	UpdateWorkout(*Workout) error
-	DeleteWorkout(id int64) error
-	GetWorkoutOwner(id int64) (int, error)
+	DB *sql.DB
 }
 
 func (pg *PostgresWorkoutStore) CreateWorkout(workout *Workout) (*Workout, error) {
-	tx, err := pg.db.Begin()
+	tx, err := pg.DB.Begin()
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +74,7 @@ func (pg *PostgresWorkoutStore) GetWorkoutByID(id int64) (*Workout, error) {
   FROM workouts
   WHERE id = $1
   `
-	err := pg.db.QueryRow(query, id).Scan(&workout.ID, &workout.Title, &workout.Description, &workout.DurationMinutes, &workout.CaloriesBurned)
+	err := pg.DB.QueryRow(query, id).Scan(&workout.ID, &workout.Title, &workout.Description, &workout.DurationMinutes, &workout.CaloriesBurned)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -103,7 +91,7 @@ func (pg *PostgresWorkoutStore) GetWorkoutByID(id int64) (*Workout, error) {
   ORDER BY order_index
   `
 
-	rows, err := pg.db.Query(entryQuery, id)
+	rows, err := pg.DB.Query(entryQuery, id)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +119,7 @@ func (pg *PostgresWorkoutStore) GetWorkoutByID(id int64) (*Workout, error) {
 }
 
 func (pg *PostgresWorkoutStore) UpdateWorkout(workout *Workout) error {
-	tx, err := pg.db.Begin()
+	tx, err := pg.DB.Begin()
 	if err != nil {
 		return err
 	}
@@ -192,7 +180,7 @@ func (pg *PostgresWorkoutStore) DeleteWorkout(id int64) error {
   WHERE id = $1
   `
 
-	result, err := pg.db.Exec(query, id)
+	result, err := pg.DB.Exec(query, id)
 	if err != nil {
 		return err
 	}
@@ -217,7 +205,11 @@ func (pg *PostgresWorkoutStore) GetWorkoutOwner(workoutID int64) (int, error) {
   WHERE id = $1
   `
 
-	err := pg.db.QueryRow(query, workoutID).Scan(&userID)
+	err := pg.DB.QueryRow(query, workoutID).Scan(&userID)
+	if err == sql.ErrNoRows {
+		return 0, err
+	}
+
 	if err != nil {
 		return 0, err
 	}
